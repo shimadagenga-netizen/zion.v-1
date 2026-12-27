@@ -82,6 +82,13 @@ class ZionMeshClient(
 
     fun connectedCount(): Int = sockets.size
 
+    fun resync() {
+        if (!started || myPubHex.isBlank()) return
+        for (ws in sockets.values) {
+            try { subscribeAndAnnounce(ws) } catch (_: Exception) {}
+        }
+    }
+
     private fun connectRelay(url: String) {
         if (!started) return
         val req = Request.Builder().url(url).build()
@@ -122,14 +129,14 @@ class ZionMeshClient(
 
     private fun subscribeAndAnnounce(ws: WebSocket) {
         if (myPubHex.isBlank()) return
-        val since = (System.currentTimeMillis() / 1000L) - 86400L * 45L
+        val since = (System.currentTimeMillis() / 1000L) - 86400L * 365L
         val subInbox = JSONArray().apply {
             put("REQ"); put("zion-in")
             put(JSONObject().apply {
                 put("kinds", JSONArray().put(4))
                 put("#p", JSONArray().put(myPubHex))
                 put("since", since)
-                put("limit", 450)
+                put("limit", 600)
             })
         }
         val subOutbox = JSONArray().apply {
@@ -138,7 +145,7 @@ class ZionMeshClient(
                 put("kinds", JSONArray().put(4))
                 put("authors", JSONArray().put(myPubHex))
                 put("since", since)
-                put("limit", 450)
+                put("limit", 600)
             })
         }
         val subDir = JSONArray().apply {

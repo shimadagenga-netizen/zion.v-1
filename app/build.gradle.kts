@@ -11,8 +11,8 @@ android {
         applicationId = "com.zion.p2p.nativeapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0-native-telegram"
+        versionCode = 3
+        versionName = "2.1-native-polish"
     }
 
     buildTypes {

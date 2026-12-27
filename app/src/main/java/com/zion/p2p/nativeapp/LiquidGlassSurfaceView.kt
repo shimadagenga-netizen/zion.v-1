@@ -3,6 +3,10 @@ package com.zion.p2p.nativeapp
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -77,6 +81,8 @@ private class LiquidGlassRenderer(
     private var fpsLastNs = System.nanoTime()
 
     private var wpTexId = 0
+    private var matrixAtlasTexId = 0
+    private var felixAtlasTexId = 0
     private var wpAspect = 0.56f
     private var hasWallpaperTex = false
 
@@ -123,10 +129,60 @@ private class LiquidGlassRenderer(
         progKawase = buildProgram(VS_FULL, FS_KAWASE)
         progGlass = buildProgram(VS_GLASS, FS_GLASS)
 
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
+        val ids = IntArray(3)
+        GLES20.glGenTextures(3, ids, 0)
         wpTexId = ids[0]
+        matrixAtlasTexId = ids[1]
+        felixAtlasTexId = ids[2]
+
+        uploadGlyphAtlas(
+            texId = matrixAtlasTexId,
+            grid = 8,
+            cellPx = 64,
+            chars = "01234567890123456789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜ",
+            bold = true
+        )
+        uploadGlyphAtlas(
+            texId = felixAtlasTexId,
+            grid = 4,
+            cellPx = 64,
+            chars = "✿❀✦♡✧❁❃⋆✿❀✦♡✧❁❃⋆",
+            bold = false
+        )
         wallpaperDirty = true
+    }
+
+    private fun uploadGlyphAtlas(texId: Int, grid: Int, cellPx: Int, chars: String, bold: Boolean) {
+        val size = grid * cellPx
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.TRANSPARENT)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = cellPx * 0.72f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        val fm = paint.fontMetrics
+        val yOffset = (fm.descent + fm.ascent) * 0.5f
+
+        for (i in 0 until grid * grid) {
+            val ch = chars[i % chars.length].toString()
+            val gx = i % grid
+            val gy = i / grid
+            val cx = gx * cellPx + cellPx * 0.5f
+            val cy = gy * cellPx + cellPx * 0.5f - yOffset
+            canvas.drawText(ch, cx, cy, paint)
+        }
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+        bmp.recycle()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -288,6 +344,9 @@ private class LiquidGlassRenderer(
             val posLoc = GLES20.glGetAttribLocation(progRain, "aPos")
             GLES20.glEnableVertexAttribArray(posLoc)
             GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 0, fullQuad)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (isFelix) felixAtlasTexId else matrixAtlasTexId)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(progRain, "uGlyphTex"), 0)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(progRain, "uTime"), timeSec)
             GLES20.glUniform2f(GLES20.glGetUniformLocation(progRain, "uRes"), w, h)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(progRain, "uFelix"), if (isFelix) 1f else 0f)
@@ -304,7 +363,7 @@ private class LiquidGlassRenderer(
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progBg, "uTex"), 0)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(progBg, "uViewAspect"), w / h.coerceAtLeast(1f))
         GLES20.glUniform1f(GLES20.glGetUniformLocation(progBg, "uTexAspect"), wpAspect)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(progBg, "uDim"), if (isFelix) 0.86f else 0.78f)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progBg, "uDim"), if (isFelix) 0.88f else 0.78f)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(posLoc)
     }
@@ -373,46 +432,90 @@ private class LiquidGlassRenderer(
             }
         """
 
+        // Real GPU Glyph Atlas Rain: Matrix digits/katakana & Felix sakura petals falling strictly TOP-TO-BOTTOM!
         private const val FS_RAIN = """
             precision mediump float;
             varying vec2 vUv;
+            uniform sampler2D uGlyphTex;
             uniform float uTime;
             uniform vec2 uRes;
             uniform float uFelix;
-            float hash(float n) { return fract(sin(n) * 43758.5453); }
+
+            float hash(float n) { return fract(sin(n) * 43758.5453123); }
+
             void main() {
+                // screenY = 0.0 at TOP of screen, 1.0 at BOTTOM of screen
+                float screenY = 1.0 - vUv.y;
+                float aspect = uRes.y / max(uRes.x, 1.0);
+
                 if (uFelix > 0.5) {
-                    // Dreamy pastel sakura twilight + drifting rose petals
-                    vec3 bg = mix(vec3(0.10, 0.04, 0.14), vec3(0.18, 0.07, 0.22), vUv.y);
-                    float glow = 0.0;
-                    for (int i = 0; i < 6; i++) {
-                        float fi = float(i);
-                        float cols = 10.0 + fi * 4.0;
-                        float cx = floor(vUv.x * cols + sin(uTime * 0.4 + fi) * 0.3);
-                        float seed = hash(cx * 17.3 + fi * 91.7);
-                        float y = fract(vUv.y + uTime * (0.06 + seed * 0.07) + seed * 5.0);
-                        vec2 cell = vec2(fract(vUv.x * cols + sin(uTime * 0.4 + fi) * 0.3) - 0.5, y - 0.5);
-                        float d = length(cell * vec2(1.0, 1.5));
-                        glow += smoothstep(0.18, 0.02, d) * (0.28 + 0.3 * seed);
-                    }
-                    vec3 col = bg + vec3(1.0, 0.58, 0.84) * glow * 0.55;
+                    // Dreamy pastel twilight + falling sakura blossoms (top -> bottom)
+                    vec3 bg = mix(vec3(0.11, 0.04, 0.16), vec3(0.20, 0.08, 0.25), 1.0 - screenY);
+                    float cols = 12.0;
+                    float rows = floor(cols * aspect);
+                    float sway = sin(uTime * 0.7 + screenY * 4.0) * 0.025;
+                    float sx = fract(vUv.x + sway);
+                    float colIdx = floor(sx * cols);
+                    float cellX = fract(sx * cols);
+
+                    float speed = 0.07 + hash(colIdx * 19.3) * 0.09;
+                    float offset = hash(colIdx * 73.1);
+                    float fallY = fract(screenY - uTime * speed + offset);
+                    float rowIdx = floor(fallY * rows);
+                    float cellY = fract(fallY * rows);
+
+                    float active = step(0.62, hash(colIdx * 37.7 + rowIdx * 13.1));
+                    float gIdx = floor(hash(colIdx * 11.3 + rowIdx * 29.7) * 16.0);
+                    vec2 atlasUv = (vec2(mod(gIdx, 4.0), floor(gIdx / 4.0)) + vec2(cellX, cellY)) / 4.0;
+                    float mask = texture2D(uGlyphTex, atlasUv).a * active;
+                    float twinkle = 0.55 + 0.45 * sin(uTime * 2.2 + colIdx + rowIdx);
+
+                    vec3 petalCol = mix(vec3(1.0, 0.52, 0.82), vec3(1.0, 0.84, 0.96), hash(rowIdx * 7.1));
+                    vec3 col = bg + petalCol * mask * twinkle * 0.78;
                     gl_FragColor = vec4(col, 1.0);
                     return;
                 }
-                float cols = 38.0;
+
+                // Authentic Matrix 1999 digital rain: crisp digits & katakana falling TOP-TO-BOTTOM
+                float cols = 26.0;
+                float rows = max(16.0, floor(cols * aspect));
                 float colIdx = floor(vUv.x * cols);
                 float cellX = fract(vUv.x * cols);
-                float speed = 0.18 + hash(colIdx * 13.7) * 0.34;
-                float offset = hash(colIdx * 71.3) * 10.0;
-                float y = fract(1.0 - vUv.y + uTime * speed + offset);
-                float tail = smoothstep(0.0, 0.65, y) * (1.0 - smoothstep(0.65, 1.0, y));
-                float head = smoothstep(0.92, 0.995, y);
-                float bar = smoothstep(0.18, 0.32, cellX) * (1.0 - smoothstep(0.68, 0.82, cellX));
-                float glyph = step(0.35, hash(floor((1.0 - vUv.y) * 54.0) + colIdx * 31.1 + floor(uTime * 4.0)));
-                vec3 base = vec3(0.01, 0.032, 0.016);
-                vec3 col = base + vec3(0.0, 0.90, 0.28) * tail * bar * (0.45 + 0.55 * glyph)
-                         + vec3(0.70, 1.0, 0.80) * head * bar;
-                gl_FragColor = vec4(col, 1.0);
+                float rowIdx = floor(screenY * rows);
+                float cellY = fract(screenY * rows);
+
+                float speed = 0.16 + hash(colIdx * 17.3) * 0.28;
+                float offset = hash(colIdx * 71.7);
+                // headPos moves from 0.0 (top) to 1.0 (bottom) as uTime increases!
+                float headPos = fract(uTime * speed + offset);
+                float rowNorm = rowIdx / rows;
+                // Distance ABOVE the falling head: 0.0 at head, grows upward along the tail
+                float distBehind = fract(headPos - rowNorm);
+
+                float head = smoothstep(0.055, 0.0, distBehind);
+                float tail = smoothstep(0.58, 0.02, distBehind) * (1.0 - step(0.60, distBehind));
+
+                // Second staggered stream per column for richer Matrix density
+                float headPos2 = fract(uTime * (speed * 0.82) + offset + 0.53);
+                float distBehind2 = fract(headPos2 - rowNorm);
+                float head2 = smoothstep(0.045, 0.0, distBehind2) * 0.7;
+                float tail2 = smoothstep(0.42, 0.02, distBehind2) * (1.0 - step(0.44, distBehind2)) * 0.55;
+
+                float totalHead = max(head, head2);
+                float totalTail = max(tail, tail2);
+
+                // Pick crisp digit / katakana from 8x8 GPU glyph atlas (mutates periodically)
+                float tick = floor(uTime * (2.5 + hash(colIdx * 5.3) * 3.5) + rowIdx * 0.7);
+                float gIdx = floor(hash(colIdx * 31.7 + rowIdx * 97.3 + tick * 0.13) * 64.0);
+                vec2 atlasUv = (vec2(mod(gIdx, 8.0), floor(gIdx / 8.0)) + vec2(cellX, cellY)) / 8.0;
+                float glyphMask = texture2D(uGlyphTex, atlasUv).a;
+
+                vec3 base = vec3(0.008, 0.024, 0.012);
+                vec3 greenTail = vec3(0.0, 0.92, 0.26) * totalTail * glyphMask;
+                vec3 whiteHead = vec3(0.82, 1.0, 0.88) * totalHead * glyphMask;
+                vec3 softHalo = vec3(0.0, 0.22, 0.07) * totalTail * 0.28;
+
+                gl_FragColor = vec4(base + greenTail + whiteHead + softHalo, 1.0);
             }
         """
 
@@ -494,12 +597,12 @@ private class LiquidGlassRenderer(
                 vec3 tint = (uFelix > 0.5)
                     ? mix(vec3(0.24, 0.10, 0.28), vec3(0.42, 0.14, 0.36), uIsMe)
                     : mix(vec3(0.03, 0.11, 0.06), vec3(0.04, 0.22, 0.10), uIsMe);
-                float tintMix = (uIsChrome > 0.5) ? 0.36 : 0.30;
+                float tintMix = (uIsChrome > 0.5) ? 0.34 : 0.28;
                 vec3 col = mix(bg, tint, tintMix);
 
                 // Soft Apple specular sheen along top-left curve (always present, ultra-clean)
                 vec2 normPos = p / max(halfSize, vec2(1.0));
-                float topSheen = smoothstep(0.65, -0.95, normPos.y) * smoothstep(-16.0, -1.0, d) * 0.14;
+                float topSheen = smoothstep(0.65, -0.95, normPos.y) * smoothstep(-16.0, -1.0, d) * 0.15;
                 float diagGleam = smoothstep(0.9, -0.7, normPos.x * 0.45 + normPos.y * 0.85) * 0.06;
                 col += vec3(1.0) * (topSheen + diagGleam);
 
@@ -511,7 +614,7 @@ private class LiquidGlassRenderer(
                 } else {
                     // Ultra-subtle natural glass edge highlight (not a harsh outline!)
                     float microEdge = smoothstep(-1.4, -0.2, d) * (1.0 - smoothstep(-0.1, 0.8, d));
-                    col += vec3(1.0) * microEdge * 0.13;
+                    col += vec3(1.0) * microEdge * 0.14;
                 }
 
                 gl_FragColor = vec4(col, alpha * 0.94);

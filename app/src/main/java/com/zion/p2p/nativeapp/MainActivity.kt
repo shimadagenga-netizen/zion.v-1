@@ -43,7 +43,12 @@ import android.widget.VideoView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import android.graphics.drawable.GradientDrawable
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
@@ -70,9 +75,15 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     private lateinit var loginSeedInput: EditText
     private lateinit var loginSubmitBtn: TextView
 
+    private lateinit var loginWrap: LinearLayout
     private lateinit var chatsScreen: LinearLayout
     private lateinit var chatsTopBar: LinearLayout
     private lateinit var chatsTitle: TextView
+    private lateinit var chatsSub: TextView
+    private lateinit var emptyChatsPanel: LinearLayout
+    private var topInsetPx: Int = 0
+    private var bottomInsetPx: Int = 0
+    private var imeBottomPx: Int = 0
     private lateinit var chatsRecycler: RecyclerView
     private lateinit var chatListAdapter: ChatListAdapter
     private lateinit var searchInput: EditText
@@ -211,9 +222,18 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         ZionNotifier.ensureChannels(this)
         db = ZionDbHelper(this)
@@ -247,6 +267,17 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         rootFrame.addView(splash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(rootFrame)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootFrame) { _, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            topInsetPx = sysBars.top
+            bottomInsetPx = sysBars.bottom
+            imeBottomPx = ime.bottom
+            applySystemInsets()
+            insets
+        }
+        ViewCompat.requestApplyInsets(rootFrame)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -308,8 +339,35 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     }
 
     private fun statusBarHeight(): Int {
+        if (topInsetPx > 0) return topInsetPx
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id) else dp(28)
+    }
+
+    private fun applySystemInsets() {
+        val topPad = topInsetPx + dp(6)
+        val navPad = bottomInsetPx
+        val kbPad = max(bottomInsetPx, imeBottomPx)
+
+        chatsTopBar.setPadding(dp(16), topPad, dp(12), dp(8))
+        chatHeader.setPadding(dp(10), topPad, dp(10), dp(8))
+        composerBar.setPadding(dp(8), dp(8), dp(8), kbPad + dp(8))
+        voiceRecordBar.setPadding(dp(10), dp(8), dp(10), kbPad + dp(8))
+        chatsRecycler.setPadding(dp(12), dp(4), dp(12), navPad + dp(20))
+        loginWrap.setPadding(dp(24), topInsetPx + dp(34), dp(24), kbPad + dp(28))
+        rootFrame.post { syncGlassQuads() }
+    }
+
+    private fun applyCursorTint(editText: EditText, color: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val d = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setSize(dp(2), dp(20))
+                cornerRadius = dpf(1f)
+                setColor(color)
+            }
+            editText.textCursorDrawable = d
+        }
     }
 
     private fun haptic(v: View = rootFrame) {
@@ -325,11 +383,12 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         val scroll = ScrollView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val wrap = LinearLayout(this).apply {
+        loginWrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), statusBarHeight() + dp(44), dp(24), dp(36))
+            setPadding(dp(24), dp(40), dp(24), dp(36))
         }
+        val wrap = loginWrap
         loginTitle = TextView(this).apply {
             text = "ZION // P2P"
             textSize = 28f
@@ -402,38 +461,53 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     private fun buildChatsScreen() {
         chatsScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isFocusableInTouchMode = true
         }
 
         chatsTopBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), statusBarHeight() + dp(10), dp(12), dp(10))
+            setPadding(dp(16), dp(10), dp(12), dp(8))
+        }
+        val brandCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
         chatsTitle = TextView(this).apply {
             text = "ZION // P2P"
             textSize = 18f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
+        chatsSub = TextView(this).apply {
+            text = "E2EE Mesh"
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        brandCol.addView(chatsTitle)
+        brandCol.addView(chatsSub)
+
         statusBadge = TextView(this).apply {
             text = "MESH:0/4"
-            textSize = 11f
+            textSize = 10.5f
             typeface = Typeface.MONOSPACE
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         fpsBadge = TextView(this).apply {
             text = "60 FPS"
-            textSize = 11f
+            textSize = 10.5f
             typeface = Typeface.MONOSPACE
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         btnSettings = TextView(this).apply {
             text = "⚙"
-            textSize = 20f
+            textSize = 19f
             gravity = Gravity.CENTER
             setOnClickListener { openSettingsSheet() }
         }
 
-        chatsTopBar.addView(chatsTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        chatsTopBar.addView(brandCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         chatsTopBar.addView(statusBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             rightMargin = dp(6)
         })
@@ -480,7 +554,18 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { syncGlassQuads() }
             })
         }
-        chatsScreen.addView(chatsRecycler, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        emptyChatsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(14), dp(6), dp(14), dp(16))
+        }
+        val listFrame = FrameLayout(this)
+        listFrame.addView(chatsRecycler, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val emptyScroll = ScrollView(this).apply {
+            addView(emptyChatsPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        listFrame.addView(emptyScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        chatsScreen.addView(listFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     // ==================== ACTIVE CHAT SCREEN ====================
@@ -939,6 +1024,19 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         btnVoiceSend.setTextColor(onAccent)
         btnVoiceSend.background = ThemeManager.circleDrawable(accent)
 
+        val glowColor = if (isFelix) Color.parseColor("#88FF7AC8") else Color.parseColor("#8800FF41")
+        chatsTitle.setShadowLayer(dpf(6f), 0f, 0f, glowColor)
+        loginTitle.setShadowLayer(dpf(8f), 0f, 0f, glowColor)
+        chatHeaderName.setShadowLayer(dpf(4f), 0f, 0f, glowColor)
+        chatsSub.setTextColor(soft)
+
+        applyCursorTint(loginNickInput, accent)
+        applyCursorTint(loginSeedInput, accent)
+        applyCursorTint(searchInput, accent)
+        applyCursorTint(chatSearchInput, accent)
+        applyCursorTint(msgInput, accent)
+
+        refreshEmptyChatsPanel()
         chatListAdapter.notifyDataSetChanged()
         msgAdapter.notifyDataSetChanged()
         rootFrame.post { syncGlassQuads() }
@@ -1698,12 +1796,30 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     }
 
     private fun startMeshSession() {
+        chatsSub.text = "${myNick}#${myPubHex.take(4).uppercase()} · E2EE"
         reloadChatList()
         mesh.start(myPrivHex, myPubHex, myNick)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ZionNotifier.hasPermission(this)) {
-            permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-        }
+        requestCorePermissionsOnce()
         ZionNotifier.startKeepAlive(this)
+    }
+
+    private fun requestCorePermissionsOnce() {
+        val sp = getSharedPreferences("zion_native_prefs", Context.MODE_PRIVATE)
+        if (sp.getBoolean("asked_core_perms_v21", false)) return
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ZionNotifier.hasPermission(this)) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.CAMERA)
+        }
+        if (needed.isNotEmpty()) {
+            sp.edit().putBoolean("asked_core_perms_v21", true).apply()
+            permLauncher.launch(needed.toTypedArray())
+        }
     }
 
     private fun openChat(chat: ChatEntity) {
@@ -1741,8 +1857,146 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     }
 
     private fun reloadChatList() {
-        chatListAdapter.submit(db.listChats())
+        val list = db.listChats()
+        chatListAdapter.submit(list)
+        refreshEmptyChatsPanel(list.isEmpty())
         rootFrame.post { syncGlassQuads() }
+    }
+
+    private fun refreshEmptyChatsPanel(isEmpty: Boolean = db.listChats().isEmpty()) {
+        if (!isEmpty) {
+            emptyChatsPanel.visibility = View.GONE
+            return
+        }
+        emptyChatsPanel.visibility = View.VISIBLE
+        emptyChatsPanel.removeAllViews()
+
+        val accent = ThemeManager.accentColor(this)
+        val primary = ThemeManager.textPrimary(this)
+        val soft = ThemeManager.accentSoft(this)
+        val onAccent = ThemeManager.onAccentText(this)
+        val subtle = ThemeManager.subtleStroke(this)
+        val cardBg = ThemeManager.cardFallbackBg(this)
+
+        val infoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = ThemeManager.pillDrawable(cardBg, subtle, dp(1), dpf(18f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        infoCard.addView(TextView(this).apply {
+            text = "Сеть ZION активна — начни чат"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+        })
+        infoCard.addView(TextView(this).apply {
+            text = "Выбери собеседника из сети ниже, найди по @нику в поиске или обменяйся инвайт-ссылкой."
+            textSize = 12.5f
+            setTextColor(primary)
+            setPadding(0, dp(4), 0, dp(10))
+        })
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnRow.addView(TextView(this).apply {
+            text = "📋 Мой инвайт"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(onAccent)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = ThemeManager.pillDrawable(accent, radiusPx = dpf(12f))
+            setOnClickListener {
+                if (myPubHex.length == 64) {
+                    copyText(ZionCrypto.buildInviteCode(myNick, myPubHex), "Инвайт скопирован!")
+                }
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+
+        btnRow.addView(TextView(this).apply {
+            text = "🔄 Синхр. историю"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = ThemeManager.pillDrawable(Color.parseColor("#33FFFFFF"), subtle, dp(1), dpf(12f))
+            setOnClickListener {
+                mesh.resync()
+                Toast.makeText(this@MainActivity, "Синхронизирую чаты с релеями...", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        infoCard.addView(btnRow)
+        emptyChatsPanel.addView(infoCard)
+
+        val peers = mesh.directory.values.filter { it.pubkey != myPubHex }.sortedBy { it.nick.lowercase() }.take(12)
+        if (peers.isNotEmpty()) {
+            emptyChatsPanel.addView(TextView(this).apply {
+                text = "В СЕТИ ZION (${peers.size})"
+                textSize = 11f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(soft)
+                setPadding(dp(4), dp(4), 0, dp(6))
+            })
+            for (entry in peers) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = ThemeManager.pillDrawable(cardBg, subtle, dp(1), dpf(16f))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(7)
+                    }
+                    setOnClickListener {
+                        val existing = db.getChat(entry.pubkey)
+                        val chat = existing ?: ChatEntity(
+                            entry.pubkey,
+                            entry.nick.removePrefix("@"),
+                            "${entry.nick}#${entry.tag}",
+                            "",
+                            System.currentTimeMillis() / 1000L,
+                            0
+                        ).also { db.upsertChat(it) }
+                        openChat(chat)
+                    }
+                }
+                val av = TextView(this).apply {
+                    text = entry.nick.removePrefix("@").firstOrNull()?.uppercase() ?: "Z"
+                    textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(onAccent)
+                    gravity = Gravity.CENTER
+                    background = ThemeManager.circleDrawable(accent)
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), 0, dp(8), 0)
+                }
+                col.addView(TextView(this).apply {
+                    text = entry.nick.removePrefix("@")
+                    textSize = 14.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(primary)
+                })
+                col.addView(TextView(this).apply {
+                    text = "${entry.nick}#${entry.tag}"
+                    textSize = 11.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(soft)
+                })
+                row.addView(av, LinearLayout.LayoutParams(dp(38), dp(38)))
+                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "Написать →"
+                    textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(accent)
+                })
+                emptyChatsPanel.addView(row)
+            }
+        }
     }
 
     private fun reloadActiveChat(scrollBottom: Boolean = true) {
@@ -1861,6 +2115,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     override fun onDirectoryUpdated(count: Int) {
         val q = searchInput.text.toString().trim()
         if (q.isNotEmpty()) updateSearchResults(q)
+        if (db.listChats().isEmpty()) refreshEmptyChatsPanel(true)
     }
 
     // ==================== OPENGL LIQUID GLASS QUAD SYNC ====================
