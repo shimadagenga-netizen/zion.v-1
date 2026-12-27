@@ -11,8 +11,8 @@ android {
         applicationId = "com.zion.p2p.nativeapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1-native-polish"
+        versionCode = 5
+        versionName = "2.3-native-original-ui"
     }
 
     buildTypes {

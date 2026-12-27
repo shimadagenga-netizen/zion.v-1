@@ -78,19 +78,25 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     private lateinit var loginWrap: LinearLayout
     private lateinit var chatsScreen: LinearLayout
     private lateinit var chatsTopBar: LinearLayout
+    private lateinit var myAvatarBtn: TextView
     private lateinit var chatsTitle: TextView
     private lateinit var chatsSub: TextView
+    private lateinit var btnProfile: TextView
+    private lateinit var btnSettings: TextView
+    private lateinit var searchBarWrap: LinearLayout
+    private lateinit var searchIconTv: TextView
+    private lateinit var searchInput: EditText
+    private lateinit var btnPasteInvite: TextView
+    private lateinit var btnClearSearch: TextView
+    private lateinit var searchResultsBox: LinearLayout
+    private lateinit var emptyChatsScroll: ScrollView
     private lateinit var emptyChatsPanel: LinearLayout
+    private lateinit var chatsRecycler: RecyclerView
+    private lateinit var chatListAdapter: ChatListAdapter
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
     private var imeBottomPx: Int = 0
-    private lateinit var chatsRecycler: RecyclerView
-    private lateinit var chatListAdapter: ChatListAdapter
-    private lateinit var searchInput: EditText
-    private lateinit var searchResultsBox: LinearLayout
-    private lateinit var statusBadge: TextView
-    private lateinit var fpsBadge: TextView
-    private lateinit var btnSettings: TextView
+    private var lastFps: Int = 60
 
     private lateinit var activeChatScreen: LinearLayout
     private lateinit var chatHeader: LinearLayout
@@ -98,7 +104,9 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     private lateinit var chatHeaderAvatar: TextView
     private lateinit var chatHeaderName: TextView
     private lateinit var chatHeaderSub: TextView
+    private lateinit var btnChatE2ee: TextView
     private lateinit var btnChatSearch: TextView
+    private lateinit var btnChatDelete: TextView
     private lateinit var chatSearchBar: LinearLayout
     private lateinit var chatSearchInput: EditText
     private lateinit var btnChatSearchClose: TextView
@@ -242,7 +250,8 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         rootFrame = FrameLayout(this)
         glView = LiquidGlassSurfaceView(this).apply {
             onFpsUpdate = { fps ->
-                fpsBadge.text = "${fps} FPS"
+                lastFps = fps
+                updateHeaderSubtitle()
             }
         }
         rootFrame.addView(glView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -457,7 +466,12 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         loginOverlay.addView(scroll)
     }
 
-    // ==================== CHATS LIST SCREEN ====================
+    // ==================== CHATS LIST SCREEN (1:1 ORIGINAL HTML DESIGN) ====================
+    private fun updateHeaderSubtitle() {
+        val tag = if (myPubHex.length >= 4) myPubHex.take(4).uppercase() else "ZION"
+        chatsSub.text = "P2P · $tag · MESH:$currentRelayCount/4 · $lastFps FPS"
+    }
+
     private fun buildChatsScreen() {
         chatsScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -465,22 +479,34 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             isFocusableInTouchMode = true
         }
 
+        // Top Bar: [Glowing Avatar Sphere] [@neo ● / P2P · TAG · MESH]   [⊞] [☰]
         chatsTopBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(12), dp(8))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        myAvatarBtn = TextView(this).apply {
+            text = "N"
+            textSize = 16f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setOnClickListener { openSettingsSheet() }
         }
         val brandCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(8), 0)
+            setOnClickListener { openSettingsSheet() }
         }
         chatsTitle = TextView(this).apply {
-            text = "ZION // P2P"
-            textSize = 18f
+            text = "@neo ●"
+            textSize = 15.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         chatsSub = TextView(this).apply {
-            text = "E2EE Mesh"
-            textSize = 11f
+            text = "P2P · ZION · MESH:0/4"
+            textSize = 10.5f
             typeface = Typeface.MONOSPACE
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -488,50 +514,83 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         brandCol.addView(chatsTitle)
         brandCol.addView(chatsSub)
 
-        statusBadge = TextView(this).apply {
-            text = "MESH:0/4"
-            textSize = 10.5f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        fpsBadge = TextView(this).apply {
-            text = "60 FPS"
-            textSize = 10.5f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+        btnProfile = TextView(this).apply {
+            text = "⊞"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setOnClickListener { openSettingsSheet() }
         }
         btnSettings = TextView(this).apply {
-            text = "⚙"
-            textSize = 19f
+            text = "☰"
+            textSize = 17f
             gravity = Gravity.CENTER
             setOnClickListener { openSettingsSheet() }
         }
 
+        chatsTopBar.addView(myAvatarBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         chatsTopBar.addView(brandCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        chatsTopBar.addView(statusBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            rightMargin = dp(6)
-        })
-        chatsTopBar.addView(fpsBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            rightMargin = dp(6)
-        })
-        chatsTopBar.addView(btnSettings, LinearLayout.LayoutParams(dp(40), dp(40)))
+        chatsTopBar.addView(btnProfile, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(6) })
+        chatsTopBar.addView(btnSettings, LinearLayout.LayoutParams(dp(38), dp(38)))
         chatsScreen.addView(chatsTopBar)
 
-        searchInput = EditText(this).apply {
-            hint = "Поиск по @нику или zion://add/..."
+        // Search pill matching dht-search-input: [🔍] [Ник, Nick#TAG или zion://add/...] [📋] [✕]
+        searchBarWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(2), dp(10), dp(2))
+        }
+        searchIconTv = TextView(this).apply {
+            text = "🔍"
             textSize = 14f
-            setPadding(dp(16), dp(11), dp(16), dp(11))
+            setPadding(0, 0, dp(8), 0)
+        }
+        searchInput = EditText(this).apply {
+            hint = "Ник, Nick#TAG или zion://add/..."
+            textSize = 13.5f
+            background = null
+            setPadding(0, dp(10), dp(6), dp(10))
             isSingleLine = true
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    updateSearchResults(s?.toString()?.trim() ?: "")
+                    val q = s?.toString()?.trim() ?: ""
+                    btnClearSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+                    updateSearchResults(q)
                 }
                 override fun afterTextChanged(s: Editable?) {}
             })
         }
-        chatsScreen.addView(searchInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(14); rightMargin = dp(14); topMargin = dp(6); bottomMargin = dp(6)
+        btnPasteInvite = TextView(this).apply {
+            text = "📋"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.trim()
+                if (!clip.isNullOrBlank()) {
+                    searchInput.setText(clip)
+                    searchInput.setSelection(clip.length)
+                } else {
+                    Toast.makeText(this@MainActivity, "Буфер обмена пуст", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        btnClearSearch = TextView(this).apply {
+            text = "✕"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(6), dp(6), dp(4), dp(6))
+            setOnClickListener { searchInput.setText("") }
+        }
+        searchBarWrap.addView(searchIconTv)
+        searchBarWrap.addView(searchInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchBarWrap.addView(btnPasteInvite)
+        searchBarWrap.addView(btnClearSearch)
+
+        chatsScreen.addView(searchBarWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(12); rightMargin = dp(12); topMargin = dp(10); bottomMargin = dp(6)
         })
 
         searchResultsBox = LinearLayout(this).apply {
@@ -549,7 +608,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = chatListAdapter
             clipToPadding = false
-            setPadding(dp(12), dp(4), dp(12), dp(24))
+            setPadding(dp(12), dp(6), dp(12), dp(24))
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { syncGlassQuads() }
             })
@@ -561,10 +620,11 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         }
         val listFrame = FrameLayout(this)
         listFrame.addView(chatsRecycler, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val emptyScroll = ScrollView(this).apply {
+        emptyChatsScroll = ScrollView(this).apply {
+            visibility = View.GONE
             addView(emptyChatsPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        listFrame.addView(emptyScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        listFrame.addView(emptyChatsScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         chatsScreen.addView(listFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
@@ -611,17 +671,40 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         titleCol.addView(chatHeaderName)
         titleCol.addView(chatHeaderSub)
 
+        btnChatE2ee = TextView(this).apply {
+            text = "🔒 E2EE"
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener {
+                val peer = activePeerPub ?: return@setOnClickListener
+                Toast.makeText(this@MainActivity, "AES-256-GCM · ECDH #${peer.take(8).uppercase()}", Toast.LENGTH_SHORT).show()
+            }
+        }
         btnChatSearch = TextView(this).apply {
             text = "🔍"
-            textSize = 16f
+            textSize = 15f
             gravity = Gravity.CENTER
             setOnClickListener { toggleChatSearch() }
         }
+        btnChatDelete = TextView(this).apply {
+            text = "🗑"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setOnClickListener {
+                val peer = activePeerPub ?: return@setOnClickListener
+                val chat = db.getChat(peer) ?: return@setOnClickListener
+                openChatActionSheet(chat)
+            }
+        }
 
-        chatHeader.addView(btnBack, LinearLayout.LayoutParams(dp(40), dp(40)))
-        chatHeader.addView(chatHeaderAvatar, LinearLayout.LayoutParams(dp(38), dp(38)).apply { leftMargin = dp(6) })
+        chatHeader.addView(btnBack, LinearLayout.LayoutParams(dp(36), dp(36)))
+        chatHeader.addView(chatHeaderAvatar, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(4) })
         chatHeader.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        chatHeader.addView(btnChatSearch, LinearLayout.LayoutParams(dp(38), dp(38)))
+        chatHeader.addView(btnChatE2ee, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(5) })
+        chatHeader.addView(btnChatSearch, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(5) })
+        chatHeader.addView(btnChatDelete, LinearLayout.LayoutParams(dp(34), dp(34)))
         activeChatScreen.addView(chatHeader)
 
         // In-chat search bar (hidden by default)
@@ -964,31 +1047,41 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         loginSubmitBtn.setTextColor(onAccent)
         loginSubmitBtn.background = ThemeManager.pillDrawable(accent, radiusPx = dpf(16f))
 
-        // Chats list screen
-        chatsTitle.setTextColor(accent)
-        statusBadge.setTextColor(if (currentRelayCount > 0) accent else soft)
-        statusBadge.background = ThemeManager.pillDrawable(Color.parseColor("#55000000"), subtle, dp(1), dpf(12f))
-        fpsBadge.setTextColor(soft)
-        fpsBadge.background = ThemeManager.pillDrawable(Color.parseColor("#55000000"), subtle, dp(1), dpf(12f))
-        btnSettings.setTextColor(accent)
-        btnSettings.background = ThemeManager.circleDrawable(Color.parseColor("#44000000"), subtle, dp(1))
+        val iconSquareFill = if (isFelix) Color.parseColor("#22FF7AC8") else Color.parseColor("#1800FF41")
+        val sphereFill = if (isFelix) Color.parseColor("#CC1B0A24") else Color.parseColor("#CC031408")
 
+        // Chats list screen (1:1 original HTML styling)
+        myAvatarBtn.setTextColor(accent)
+        myAvatarBtn.background = ThemeManager.circleDrawable(sphereFill, accent, dp(2))
+        chatsTitle.setTextColor(accent)
+        btnProfile.setTextColor(accent)
+        btnProfile.background = ThemeManager.pillDrawable(iconSquareFill, subtle, dp(1), dpf(10f))
+        btnSettings.setTextColor(accent)
+        btnSettings.background = ThemeManager.pillDrawable(iconSquareFill, subtle, dp(1), dpf(10f))
+
+        searchIconTv.setTextColor(soft)
         searchInput.setTextColor(primary)
         searchInput.setHintTextColor(hint)
-        searchInput.background = ThemeManager.pillDrawable(
-            if (glass == ThemeManager.GLASS_OFF) fallbackBg else Color.parseColor("#2A000000"),
-            subtle, dp(1), dpf(22f)
+        btnPasteInvite.setTextColor(soft)
+        btnClearSearch.setTextColor(soft)
+        searchBarWrap.background = ThemeManager.pillDrawable(
+            if (glass == ThemeManager.GLASS_OFF) fallbackBg else Color.parseColor("#22000000"),
+            subtle, dp(1), dpf(24f)
         )
 
         // Active chat header & search & scroll FAB
         btnBack.setTextColor(accent)
-        btnBack.background = ThemeManager.circleDrawable(Color.parseColor("#38000000"), subtle, dp(1))
-        chatHeaderAvatar.setTextColor(onAccent)
-        chatHeaderAvatar.background = ThemeManager.circleDrawable(accent)
-        chatHeaderName.setTextColor(primary)
+        btnBack.background = null
+        chatHeaderAvatar.setTextColor(accent)
+        chatHeaderAvatar.background = ThemeManager.circleDrawable(sphereFill, accent, dp(2))
+        chatHeaderName.setTextColor(accent)
         chatHeaderSub.setTextColor(soft)
+        btnChatE2ee.setTextColor(accent)
+        btnChatE2ee.background = ThemeManager.pillDrawable(iconSquareFill, subtle, dp(1), dpf(16f))
         btnChatSearch.setTextColor(accent)
-        btnChatSearch.background = ThemeManager.circleDrawable(Color.parseColor("#38000000"), subtle, dp(1))
+        btnChatSearch.background = ThemeManager.pillDrawable(iconSquareFill, subtle, dp(1), dpf(10f))
+        btnChatDelete.setTextColor(ThemeManager.dangerColor())
+        btnChatDelete.background = ThemeManager.pillDrawable(Color.parseColor("#22FF3B5C"), Color.parseColor("#66FF3B5C"), dp(1), dpf(10f))
 
         chatSearchInput.setTextColor(primary)
         chatSearchInput.setHintTextColor(hint)
@@ -1456,51 +1549,165 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
         actionSheet = null
     }
 
-    // ==================== UPGRADED SETTINGS SHEET ====================
+    // ==================== FULL-SCREEN SLIDE-IN PROFILE & SETTINGS DRAWER (1:1 ORIGINAL HTML) ====================
     private fun openSettingsSheet() {
         closeSettingsSheet()
+        val isFelix = ThemeManager.isFelix(this)
         val accent = ThemeManager.accentColor(this)
         val primary = ThemeManager.textPrimary(this)
         val soft = ThemeManager.accentSoft(this)
         val border = ThemeManager.borderColor(this)
         val subtle = ThemeManager.subtleStroke(this)
+        val sphereFill = if (isFelix) Color.parseColor("#CC1B0A24") else Color.parseColor("#CC031408")
+        val cardFill = if (isFelix) Color.parseColor("#441E0A28") else Color.parseColor("#48031208")
+        val accentTint = if (isFelix) Color.parseColor("#26FF7AC8") else Color.parseColor("#2200FF41")
 
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#AA000000"))
+            setBackgroundColor(Color.parseColor("#B8000000"))
             setOnClickListener { closeSettingsSheet() }
         }
 
-        val sheet = LinearLayout(this).apply {
+        val drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(26))
-            background = ThemeManager.pillDrawable(ThemeManager.drawerBg(this@MainActivity), border, dp(1), dpf(26f))
+            setBackgroundColor(ThemeManager.drawerBg(this@MainActivity))
             isClickable = true
         }
 
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
+        // Sticky Drawer Header matching original HTML: [🛡 ПРОФИЛЬ И НАСТРОЙКИ]   [✕]
         val hdr = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), statusBarHeight() + dp(10), dp(14), dp(12))
+            setBackgroundColor(if (isFelix) Color.parseColor("#66220B2E") else Color.parseColor("#6604160A"))
         }
         hdr.addView(TextView(this).apply {
-            text = "НАСТРОЙКИ ZION"
-            textSize = 16f
+            text = "🛡  ПРОФИЛЬ И НАСТРОЙКИ"
+            textSize = 13f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(accent)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         hdr.addView(TextView(this).apply {
             text = "✕"
-            textSize = 18f
-            setTextColor(soft)
-            setPadding(dp(10), dp(4), dp(4), dp(4))
+            textSize = 16f
+            setTextColor(primary)
+            gravity = Gravity.CENTER
+            background = ThemeManager.circleDrawable(Color.parseColor("#20FFFFFF"), subtle, dp(1))
             setOnClickListener { closeSettingsSheet() }
-        })
-        content.addView(hdr)
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
+        drawer.addView(hdr)
 
-        // 1. Theme selector
-        content.addView(sectionLabel("ТЕМА ОФОРМЛЕНИЯ", soft))
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), bottomInsetPx + dp(28))
+        }
+
+        fun makeDrawerCard(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = ThemeManager.pillDrawable(cardFill, subtle, dp(1), dpf(24f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        }
+
+        // ---- CARD 1: PROFILE IDENTITY + INVITE + 12 WORDS ----
+        val profileCard = makeDrawerCard()
+        val idRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        val bigAv = TextView(this).apply {
+            text = myNick.removePrefix("@").firstOrNull()?.uppercase() ?: "N"
+            textSize = 24f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(accent)
+            gravity = Gravity.CENTER
+            background = ThemeManager.circleDrawable(sphereFill, accent, dp(2))
+        }
+        val idCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        idCol.addView(TextView(this).apply {
+            text = myNick
+            textSize = 18f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(primary)
+        })
+        idCol.addView(TextView(this).apply {
+            val tag = if (myPubHex.length >= 4) myPubHex.take(4).uppercase() else "ZION"
+            text = "P2P · #$tag · MESH:$currentRelayCount/4 · $lastFps FPS"
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(soft)
+        })
+        idRow.addView(bigAv, LinearLayout.LayoutParams(dp(58), dp(58)))
+        idRow.addView(idCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        profileCard.addView(idRow)
+
+        val inviteBtn = TextView(this).apply {
+            text = "📋  Скопировать мой инвайт (zion://)"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = ThemeManager.pillDrawable(accentTint, border, dp(1), dpf(20f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+            setOnClickListener {
+                copyText(ZionCrypto.buildInviteCode(myNick, myPubHex), "Инвайт скопирован!")
+            }
+        }
+        profileCard.addView(inviteBtn)
+
+        val seedBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = ThemeManager.pillDrawable(Color.parseColor("#66000000"), subtle, dp(1), dpf(14f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            }
+        }
+        seedBox.addView(TextView(this).apply {
+            text = mySeed.ifBlank { "—" }
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextColor(primary)
+        })
+        seedBox.addView(TextView(this).apply {
+            text = "Скопировать 12 слов"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setPadding(dp(10), dp(8), dp(10), dp(4))
+            setOnClickListener { copyText(mySeed, "12 слов скопированы в буфер") }
+        })
+
+        val showSeedBtn = TextView(this).apply {
+            text = "🔑  Показать 12 кодовых слов"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(soft)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = ThemeManager.pillDrawable(Color.parseColor("#18FFFFFF"), subtle, dp(1), dpf(20f))
+            setOnClickListener {
+                seedBox.visibility = if (seedBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        profileCard.addView(showSeedBtn)
+        profileCard.addView(seedBox)
+        content.addView(profileCard)
+
+        // ---- CARD 2: THEME + LIQUID GLASS + TOGGLES ----
+        val visualCard = makeDrawerCard()
+        visualCard.addView(sectionLabel("ТЕМА ОФОРМЛЕНИЯ", soft).apply { setPadding(dp(2), 0, 0, dp(8)) })
         val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         themeRow.addView(makeChoicePill("Матрица 1", ThemeManager.getTheme(this) == ThemeManager.THEME_MATRIX) {
             ThemeManager.setTheme(this, ThemeManager.THEME_MATRIX)
@@ -1515,10 +1722,9 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             applyThemeAndGlass()
             openSettingsSheet()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        content.addView(themeRow)
+        visualCard.addView(themeRow)
 
-        // 2. Liquid Glass quality
-        content.addView(sectionLabel("ЖИДКОЕ СТЕКЛО (OPENGL ES 2.0)", soft))
+        visualCard.addView(sectionLabel("ЖИДКОЕ СТЕКЛО (OPENGL ES 2.0)", soft))
         val glassRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             ThemeManager.GLASS_ULTRA to "Ультра GL",
@@ -1533,31 +1739,31 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
                 if (idx < 2) rightMargin = dp(6)
             })
         }
-        content.addView(glassRow)
+        visualCard.addView(glassRow)
 
-        // 3. Toggles: Borders (OFF default), SFX, Notifications
-        content.addView(sectionLabel("ВИД, ЗВУКИ И УВЕДОМЛЕНИЯ", soft))
-        content.addView(makeToggleRow("Контуры сообщений", ThemeManager.showBubbleBorders(this), primary, accent, subtle) { checked ->
+        visualCard.addView(sectionLabel("ВИД, ЗВУКИ И УВЕДОМЛЕНИЯ", soft))
+        visualCard.addView(makeToggleRow("Контуры сообщений", ThemeManager.showBubbleBorders(this), primary, accent, subtle) { checked ->
             ThemeManager.setShowBubbleBorders(this, checked)
             applyThemeAndGlass()
             openSettingsSheet()
         })
-        content.addView(makeToggleRow("Звуки интерфейса", ThemeManager.isSfxEnabled(this), primary, accent, subtle) { checked ->
+        visualCard.addView(makeToggleRow("Звуки интерфейса", ThemeManager.isSfxEnabled(this), primary, accent, subtle) { checked ->
             ThemeManager.setSfxEnabled(this, checked)
             if (checked) ZionMediaStore.playSfx(this, "send")
             openSettingsSheet()
         })
         if (!ZionNotifier.hasPermission(this) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            content.addView(makeSheetRow("🔔 Разрешить уведомления", accent) {
+            visualCard.addView(makeSheetRow("🔔 Разрешить уведомления", accent) {
                 permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                 closeSettingsSheet()
             })
         }
+        content.addView(visualCard)
 
-        // 4. Visual 3-column Wallpaper Preview Grid
-        content.addView(sectionLabel("ОБОИ ЧАТА (ПРЕВЬЮ)", soft))
+        // ---- CARD 3: 3x4 VISUAL WALLPAPER PREVIEW GRID ----
+        val wpCard = makeDrawerCard()
+        wpCard.addView(sectionLabel("ОБОИ ЧАТА (ПРЕВЬЮ)", soft).apply { setPadding(dp(2), 0, 0, dp(8)) })
         val currentWp = ThemeManager.getWallpaper(this)
-        val isFelix = ThemeManager.isFelix(this)
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         ThemeManager.WALLPAPERS.chunked(3).forEach { chunk ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1570,37 +1776,44 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
                         applyThemeAndGlass()
                         openSettingsSheet()
                     }
-                    row.addView(tile, LinearLayout.LayoutParams(0, dp(116), 1f).apply {
+                    row.addView(tile, LinearLayout.LayoutParams(0, dp(112), 1f).apply {
                         if (i < 2) rightMargin = dp(8)
                     })
                 } else {
-                    row.addView(View(this), LinearLayout.LayoutParams(0, dp(116), 1f))
+                    row.addView(View(this), LinearLayout.LayoutParams(0, dp(112), 1f))
                 }
             }
             grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             })
         }
-        content.addView(grid)
+        wpCard.addView(grid)
+        content.addView(wpCard)
 
-        // 5. Account actions
-        content.addView(sectionLabel("АККАУНТ ($myNick#${myPubHex.take(4).uppercase()})", soft))
-        content.addView(makeSheetRow("🔗 Скопировать инвайт-ссылку", primary) {
-            val inv = ZionCrypto.buildInviteCode(myNick, myPubHex)
-            copyText(inv, "Инвайт скопирован")
-        })
-        content.addView(makeSheetRow("🔑 Показать / скопировать 12 слов", primary) {
-            copyText(mySeed, "12 слов скопированы в буфер")
-        })
-        content.addView(makeSheetRow("🚪 Выйти из аккаунта", ThemeManager.dangerColor()) {
-            closeSettingsSheet()
-            logout()
+        // ---- LOGOUT BUTTON ----
+        content.addView(TextView(this).apply {
+            text = "🚪  Выйти из аккаунта"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(ThemeManager.dangerColor())
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = ThemeManager.pillDrawable(Color.parseColor("#24FF3B5C"), Color.parseColor("#77FF3B5C"), dp(1), dpf(22f))
+            setOnClickListener {
+                closeSettingsSheet()
+                logout()
+            }
         })
 
         scroll.addView(content)
-        sheet.addView(scroll)
-        val maxH = (resources.displayMetrics.heightPixels * 0.82f).toInt()
-        overlay.addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH, Gravity.BOTTOM))
+        drawer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        overlay.addView(drawer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // Smooth slide-in animation from left (like original HTML profile-drawer-panel!)
+        val w = resources.displayMetrics.widthPixels.toFloat()
+        drawer.translationX = -w
+        drawer.animate().translationX(0f).setDuration(220L).start()
+
         settingsSheet = overlay
         rootFrame.addView(overlay)
     }
@@ -1796,7 +2009,9 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     }
 
     private fun startMeshSession() {
-        chatsSub.text = "${myNick}#${myPubHex.take(4).uppercase()} · E2EE"
+        chatsTitle.text = "$myNick ●"
+        myAvatarBtn.text = myNick.removePrefix("@").firstOrNull()?.uppercase() ?: "N"
+        updateHeaderSubtitle()
         reloadChatList()
         mesh.start(myPrivHex, myPubHex, myNick)
         requestCorePermissionsOnce()
@@ -1836,7 +2051,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
 
         chatHeaderAvatar.text = chat.name.firstOrNull()?.uppercase() ?: "Z"
         chatHeaderName.text = chat.name
-        chatHeaderSub.text = "${chat.nick} · E2EE P2P"
+        chatHeaderSub.text = "● P2P прямой · ${chat.nick}"
         chatsScreen.visibility = View.GONE
         activeChatScreen.visibility = View.VISIBLE
         reloadActiveChat(scrollBottom = true)
@@ -1865,9 +2080,11 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
 
     private fun refreshEmptyChatsPanel(isEmpty: Boolean = db.listChats().isEmpty()) {
         if (!isEmpty) {
+            emptyChatsScroll.visibility = View.GONE
             emptyChatsPanel.visibility = View.GONE
             return
         }
+        emptyChatsScroll.visibility = View.VISIBLE
         emptyChatsPanel.visibility = View.VISIBLE
         emptyChatsPanel.removeAllViews()
 
@@ -2094,8 +2311,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
     // ==================== MESH CALLBACKS ====================
     override fun onRelayCountChanged(connected: Int, total: Int) {
         currentRelayCount = connected
-        statusBadge.text = "MESH:$connected/$total"
-        statusBadge.setTextColor(if (connected > 0) ThemeManager.accentColor(this) else ThemeManager.accentSoft(this))
+        updateHeaderSubtitle()
     }
 
     override fun onChatsUpdated() { reloadChatList() }
@@ -2159,7 +2375,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             glView.updateGlassState(GlassFrameState(quads, clipTop, clipBottom))
         } else if (chatsScreen.visibility == View.VISIBLE) {
             addViewQuad(chatsTopBar, 0f, false, true)
-            addViewQuad(searchInput, dpf(22f), false, true)
+            addViewQuad(searchBarWrap, dpf(24f), false, true)
 
             chatsRecycler.getLocationOnScreen(loc)
             val clipTop = (loc[1] - rootLoc[1]).toFloat()
@@ -2167,7 +2383,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
 
             for (i in 0 until chatsRecycler.childCount) {
                 val card = chatsRecycler.getChildAt(i)
-                addViewQuad(card, dpf(18f), false, false)
+                addViewQuad(card, dpf(24f), false, false)
             }
             glView.updateGlassState(GlassFrameState(quads, clipTop, clipBottom))
         } else {
@@ -2227,8 +2443,10 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
             val time = TextView(parent.context).apply {
-                textSize = 11f
+                textSize = 11.5f
                 typeface = Typeface.MONOSPACE
+                maxLines = 1
+                isSingleLine = true
             }
             val unread = TextView(parent.context).apply {
                 textSize = 11f
@@ -2257,9 +2475,10 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             val onAccent = ThemeManager.onAccentText(this@MainActivity)
             val glassOff = ThemeManager.getGlassMode(this@MainActivity) == ThemeManager.GLASS_OFF
 
+            val sphereFill = if (ThemeManager.isFelix(this@MainActivity)) Color.parseColor("#CC1B0A24") else Color.parseColor("#CC031408")
             h.avatar.text = item.name.firstOrNull()?.uppercase() ?: "Z"
-            h.avatar.setTextColor(onAccent)
-            h.avatar.background = ThemeManager.circleDrawable(accent)
+            h.avatar.setTextColor(accent)
+            h.avatar.background = ThemeManager.circleDrawable(sphereFill, accent, dp(2))
 
             h.name.text = item.name
             h.name.setTextColor(primary)
@@ -2278,7 +2497,7 @@ class MainActivity : AppCompatActivity(), ZionMeshClient.MeshListener {
             }
 
             h.root.background = if (glassOff) {
-                ThemeManager.pillDrawable(ThemeManager.cardFallbackBg(this@MainActivity), radiusPx = dpf(18f))
+                ThemeManager.pillDrawable(ThemeManager.cardFallbackBg(this@MainActivity), radiusPx = dpf(24f))
             } else null
 
             h.root.setOnClickListener { onClick(item) }
