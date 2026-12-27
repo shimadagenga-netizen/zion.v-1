@@ -142,7 +142,7 @@ class CircleVideoView(context: Context) : FrameLayout(context) {
     private val thumbView: ImageView
     private val playBadge: TextView
     private val durationBadge: TextView
-    private val ringView: CircleRingView
+    private lateinit var ringView: CircleRingView
 
     private var videoPath: String? = null
     private var mediaPlayer: MediaPlayer? = null
@@ -320,8 +320,8 @@ class CircleRecorderOverlay(
     private fun dp(v: Int) = (v * density).toInt()
 
     private val textureView: TextureView
-    private val ringView: CircleRingView
-    private val timerText: TextView
+    private lateinit var ringView: CircleRingView
+    private lateinit var timerText: TextView
     private val btnFlip: TextView
     private val btnCancel: TextView
     private val btnSend: TextView
